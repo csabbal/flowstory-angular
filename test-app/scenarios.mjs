@@ -264,6 +264,36 @@ export const scenarios = [
         }
     },
     {
+        name: 'a flow can be sent although another tab keeps the database locked', path: '/comments',
+        async test({ page, click, servers, warnings, problems }) {
+            await page.getByLabel('Your comment').fill('before the lock')
+            await settle(page)
+            const other = await page.context().newPage()
+            await other.goto(`${new URL(page.url()).origin}/plain?off`)
+            await other.evaluate(() => new Promise(resolve => {
+                const request = indexedDB.open('flowstory')
+                request.onsuccess = () => {
+                    const store = request.result.transaction(['entries', 'flows'], 'readwrite').objectStore('flows')
+                    // one request after the other keeps the transaction alive
+                    const again = () => { store.count().onsuccess = again }
+                    again()
+                    resolve()
+                }
+            }))
+            await page.bringToFront()
+            await page.getByLabel('Address of the collector').click()
+            await page.getByLabel('Address of the FlowStory collector').fill(servers.collector)
+            await click('Save and send')
+            await page.getByText('Sent: write a comment').waitFor({ timeout: 12_000 })
+            await other.close()
+            const { entries } = servers.received.flows.at(-1)
+            assert.deepEqual(entries.filter(({ event }) => event === 'user').map(({ message }) => message),
+                ['field "Your comment" changed'])
+            assert.equal(warnings.filter(text => text.includes('does not answer')).length, 1)
+            assert.deepEqual(problems, [])
+        }
+    },
+    {
         name: 'without a database the app works, with one warning', path: '/post?noDatabase',
         async test({ page, click, warnings, problems }) {
             await click('Image A')

@@ -8,10 +8,10 @@ For Angular 21. Works without zone.js.
 
 ## Installation
 
-The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.1.0.tgz`; in the application:
+The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.1.1.tgz`; in the application:
 
 ```
-npm install ../flowStory/packages/angular/flowstory-angular-0.1.0.tgz
+npm install ../flowStory/packages/angular/flowstory-angular-0.1.1.tgz
 ```
 
 ## Setup
@@ -105,6 +105,9 @@ replaces it. The collector must allow the address of the application in its CORS
 | `keepHours` | `24` |
 | `panel`, the button in the corner | `true` |
 | `description`, `version`, `capabilities` | none; the same as in `@flowstory/node` |
+
+If the database of the browser does not answer within 3 seconds, for example because another tab keeps it locked, there is a
+warning, and what happened since the page was loaded can still be sent.
 
 Switched off, nothing is stored, sent or shown, and methods are called directly.
 

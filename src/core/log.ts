@@ -1,11 +1,14 @@
 import { getConfig, isEnabled } from './config'
 import { describe } from './describe'
 import { reportProblem, safely } from './safely'
-import { FlowStore, openStore } from './storage'
+import { DATABASE_LIMIT_MS, FlowStore, MemoryStore, NO_ANSWER, openStore } from './storage'
 import { ComponentType, FlowEntry, FlowLayer, FlowSummary, NewFlowEntry } from './types'
+import { within } from './within'
 
 const WRITE_AFTER_MS = 200
 const HOUR = 3_600_000
+/** So many entries of this page load are also kept in memory, for the case that the database gets stuck */
+const MAX_RECENT = 5000
 
 const LAYERS: Record<ComponentType, FlowLayer> = {
     component: 'interface',
@@ -22,6 +25,7 @@ type Listener = (entry: FlowEntry) => void
 let store: Promise<FlowStore> | undefined
 let seq = 0
 let waiting: FlowEntry[] = []
+let recent: FlowEntry[] = []
 let timer: ReturnType<typeof setTimeout> | undefined
 /** The end of the last write, so that a reader sees everything written before */
 let written: Promise<void> = Promise.resolve()
@@ -43,6 +47,8 @@ function currentStore(): Promise<FlowStore> {
 export function useStore(other: FlowStore | undefined): void {
     store = other && Promise.resolve(other)
     waiting = []
+    recent = []
+    written = Promise.resolve()
     clearTimeout(timer)
     timer = undefined
     flows.clear()
@@ -59,6 +65,8 @@ export function write(entry: NewFlowEntry): void {
         }
         summarize(full)
         waiting.push(full)
+        recent.push(full)
+        if (recent.length > 2 * MAX_RECENT) recent = recent.slice(-MAX_RECENT)
         timer ??= setTimeout(() => void flush(), WRITE_AFTER_MS)
         if (getConfig().console) writeToConsole(full)
         listeners.forEach(listener => listener(full))
@@ -96,10 +104,31 @@ export function flush(): Promise<void> {
     const summaries = [...changed].map(flowId => ({ ...flows.get(flowId)! }))
     waiting = []
     changed.clear()
-    const before = written
-    return written = currentStore()
-        .then(opened => Promise.all([before, opened.add(entries, summaries)]))
-        .then(() => undefined, reportProblem)
+    // at once, not after the write before it, because the page may be closing
+    const write = withStore(opened => opened.add(entries, summaries))
+    return written = Promise.all([written, write]).then(() => undefined, reportProblem)
+}
+
+/** Uses the store; when it does not answer, everything goes on in memory */
+async function withStore<T>(use: (opened: FlowStore) => Promise<T>): Promise<T> {
+    const used = currentStore()
+    const opened = await used
+    try {
+        return await within(use(opened), DATABASE_LIMIT_MS, NO_ANSWER)
+    } catch (error) {
+        if ((error as Error)?.message !== NO_ANSWER) throw error
+        // another step may have changed the store already
+        if (store === used) store = Promise.resolve(copyInMemory())
+        return use(await currentStore())
+    }
+}
+
+function copyInMemory(): FlowStore {
+    reportProblem(`${NO_ANSWER}, so only what happened since the page was loaded can be sent. `
+        + 'Closing other tabs of the application and reloading may help.')
+    const memory = new MemoryStore()
+    void memory.add(recent, flowsSinceStart())
+    return memory
 }
 
 /** Writes what is waiting as soon as the user leaves the page, because the timer may not run any more */
@@ -132,7 +161,7 @@ export function onEntry(listener: Listener): () => void {
 export async function listFlows(): Promise<FlowSummary[]> {
     await flush()
     const latest = ({ lastUserAt, startedAt }: FlowSummary) => lastUserAt ?? startedAt
-    return (await (await currentStore()).flows()).sort((a, b) => latest(b) - latest(a))
+    return (await withStore(opened => opened.flows())).sort((a, b) => latest(b) - latest(a))
 }
 
 /**
@@ -141,7 +170,7 @@ export async function listFlows(): Promise<FlowSummary[]> {
  */
 export async function getFlowEntries(flowId: string): Promise<FlowEntry[]> {
     await flush()
-    return (await currentStore()).entries(flowId)
+    return withStore(opened => opened.entries(flowId))
 }
 
 /** The readable form of an entry, like a line in the log of a backend */

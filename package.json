@@ -1,6 +1,6 @@
 {
   "name": "@flowstory/angular",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Records what happens in an Angular application as flows that continue in the log of the backend.",
   "license": "UNLICENSED",
   "sideEffects": false,

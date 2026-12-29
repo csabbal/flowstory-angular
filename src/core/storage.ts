@@ -1,7 +1,11 @@
 import { reportProblem } from './safely'
 import { FlowEntry, FlowSummary } from './types'
+import { within } from './within'
 
 const DATABASE = 'flowstory'
+/** Another tab can keep the database locked, so nothing waits longer for it */
+export const DATABASE_LIMIT_MS = 3000
+export const NO_ANSWER = 'the database of the browser does not answer'
 
 /** Where flows are kept until they are sent */
 export interface FlowStore {
@@ -14,16 +18,17 @@ export interface FlowStore {
 
 /** Keeps flows only until the page is closed; used when the browser has no IndexedDB */
 export class MemoryStore implements FlowStore {
-    private readonly allEntries: FlowEntry[] = []
+    /** By their number, so that an entry that is added again is there only once */
+    private readonly allEntries = new Map<number, FlowEntry>()
     private readonly allFlows = new Map<string, FlowSummary>()
 
     async add(entries: FlowEntry[], flows: FlowSummary[]) {
-        this.allEntries.push(...entries)
+        entries.forEach(entry => this.allEntries.set(entry.seq, entry))
         flows.forEach(flow => this.allFlows.set(flow.flowId, flow))
     }
 
     async entries(flowId: string) {
-        return this.allEntries.filter(entry => entry.flowId === flowId)
+        return [...this.allEntries.values()].filter(entry => entry.flowId === flowId).sort((a, b) => a.seq - b.seq)
     }
 
     async flows() {
@@ -94,7 +99,7 @@ export class DatabaseStore implements FlowStore {
 /** Opens the store of the browser, or one in memory when that is not possible */
 export async function openStore(): Promise<FlowStore> {
     try {
-        return await DatabaseStore.open()
+        return await within(DatabaseStore.open(), DATABASE_LIMIT_MS, NO_ANSWER)
     } catch (error) {
         reportProblem(`flows are only kept until the page is closed: ${(error as Error)?.message}`)
         return new MemoryStore()

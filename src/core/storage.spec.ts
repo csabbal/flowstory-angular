@@ -5,7 +5,7 @@ import { record } from '../testing/record'
 import { FlowScope } from './flows'
 import { flush, flushWhenHidden, getFlowEntries, lineOf, listFlows, useStore, write } from './log'
 import { collectorUrl, sendLogs } from './sendLogs'
-import { DatabaseStore } from './storage'
+import { DatabaseStore, MemoryStore, openStore } from './storage'
 import type { FlowEntry, FlowSummary } from './types'
 
 let databases = 0
@@ -72,6 +72,54 @@ describe('storage', () => {
         vi.stubGlobal('fetch', async () => ({ ok: false, status: 500 }))
         await expect(sendLogs('http://localhost:4000', new FlowScope(() => 'x').current().id)).rejects.toThrow('500')
         expect(collectorUrl('https://a.b/path/')).to.equal('https://a.b/path/api/flows')
+    })
+
+    describe('when the database does not answer', () => {
+        const never = () => new Promise<never>(() => { })
+        beforeEach(() => { vi.useFakeTimers() })
+        afterEach(() => { vi.useRealTimers() })
+
+        it('should go on in memory, with everything of this page load', async () => {
+            const store = new MemoryStore()
+            useStore(store)
+            const flow = new FlowScope(() => 'stuck').current()
+            await flush()
+            store.add = never
+            store.flows = never
+            store.entries = never
+            write({ event: 'note', flowId: flow.id, message: 'after' })
+            const listed = listFlows()
+            await vi.advanceTimersByTimeAsync(10_000)
+            expect((await listed).map(({ name }) => name)).to.deep.equal(['stuck'])
+            const entries = await getFlowEntries(flow.id)
+            expect(entries.map(({ event }) => event)).to.deep.equal(['flow-starts', 'note'])
+        })
+
+        it('should go on in memory when only reading gets stuck', async () => {
+            const store = new MemoryStore()
+            useStore(store)
+            const flow = new FlowScope(() => 'read').current()
+            await flush()
+            store.flows = never
+            const listed = listFlows()
+            await vi.advanceTimersByTimeAsync(10_000)
+            expect((await listed).map(({ flowId }) => flowId)).to.deep.equal([flow.id])
+        })
+
+        it('should go on in memory when the database never opens', async () => {
+            vi.stubGlobal('indexedDB', { open: () => ({}) })
+            const opened = openStore()
+            await vi.advanceTimersByTimeAsync(10_000)
+            expect(await opened).to.be.instanceOf(MemoryStore)
+        })
+
+        it('should give up sending when the collector does not answer', async () => {
+            vi.stubGlobal('fetch', never)
+            const sent = expect(sendLogs('http://localhost:4000', new FlowScope(() => 'x').current().id))
+                .rejects.toThrow('did not answer')
+            await vi.advanceTimersByTimeAsync(30_000)
+            await sent
+        })
     })
 
     it('should also write to the console when that is on, with input and output as an object', () => {

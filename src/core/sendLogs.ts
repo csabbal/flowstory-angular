@@ -1,9 +1,11 @@
 import { getConfig } from './config'
 import { getFlowEntries, listFlows } from './log'
 import { FlowLog } from './types'
+import { within } from './within'
 
 /** The path of the collector that takes flows */
 export const COLLECTOR_PATH = '/api/flows'
+const COLLECTOR_LIMIT_MS = 10_000
 
 /**
  * The full address to which flows are sent
@@ -36,10 +38,10 @@ export async function sendLogs(collector: string, flowId?: string): Promise<void
         flow,
         entries: await getFlowEntries(flow.flowId)
     }
-    const response = await fetch(url, {
+    const response = await within(fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(log)
-    })
+    }), COLLECTOR_LIMIT_MS, 'the collector did not answer')
     if (!response.ok) throw new Error(`the collector answered with ${response.status}`)
 }
