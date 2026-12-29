@@ -306,18 +306,24 @@ export const scenarios = [
         }
     },
     {
-        name: 'every flow can be sent when it ends', path: '/comments',
+        name: 'everything can be sent automatically, also while a flow is open and after a reload', path: '/comments',
         async test({ page, click, servers }) {
             await page.getByLabel('Address of the collector').click()
             await page.getByLabel('Address of the FlowStory collector').fill(servers.collector)
-            await page.getByLabel('Send every flow when it ends').check()
+            await page.getByLabel('Send everything automatically').check()
             await click('Save and send')
             const before = servers.received.flows.length
             await page.getByLabel('Your comment').fill('automatic')
+            await page.waitForTimeout(2000)
+            const sent = () => servers.received.flows.slice(before)
+            const typed = ({ entries }) => entries.some(({ message }) => message === 'field "Your comment" changed')
+            assert.ok(sent().some(log => typed(log) && !log.flow.endedAt), 'the open flow was sent')
             await click('Send')
-            await page.waitForTimeout(1500)
-            const sent = servers.received.flows.slice(before)
-            assert.ok(sent.some(({ flow }) => flow.endedAt), 'the ended flow was sent')
+            // too early for the timer, so the next page load has to send it
+            await page.waitForTimeout(300)
+            await page.reload()
+            await page.waitForTimeout(2500)
+            assert.ok(sent().some(log => typed(log) && log.flow.endedAt), 'the ended flow was sent')
         }
     },
     {

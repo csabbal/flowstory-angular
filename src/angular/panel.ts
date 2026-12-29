@@ -1,14 +1,13 @@
 import {
     ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, inject, signal
 } from '@angular/core'
+import { sendAutomatically } from '../core/autoSend'
 import { flowsSinceStart, onEntry } from '../core/log'
 import { reportProblem } from '../core/safely'
 import { collectorUrl, sendLogs } from '../core/sendLogs'
 import { PANEL } from './events'
 
 const SETTINGS = 'flowstory'
-/** What a flow still writes after its end, such as its component closing, is sent too */
-const SEND_AFTER_MS = 1000
 const MESSAGE_MS = 4000
 
 interface Settings {
@@ -47,7 +46,7 @@ const nameOf = (id: string) => flowsSinceStart().find(({ flowId }) => flowId ===
                     <input #address type="url" [value]="settings().collector" placeholder="http://localhost:4000">
                 </label>
                 <label class="line">
-                    <input #always type="checkbox" [checked]="settings().sendsAlways"> Send every flow when it ends
+                    <input #always type="checkbox" [checked]="settings().sendsAlways"> Send everything automatically
                 </label>
                 <button type="submit">Save and send</button>
             </form>
@@ -89,6 +88,7 @@ export class FlowPanel {
     protected readonly label = computed(() =>
         this.isSending() ? 'Sending...' : this.flow() ? `Send: ${this.flow()!.name}` : 'Nothing recorded yet')
 
+    private stopSending = () => { }
     private readonly timers = new Set<ReturnType<typeof setTimeout>>()
 
     constructor() {
@@ -96,12 +96,11 @@ export class FlowPanel {
         if (latest) this.show(latest.flowId)
         const stop = onEntry(({ event, flowId }) => {
             if (event === 'user' || (event === 'flow-starts' && !this.flow())) this.show(flowId)
-            if (event === 'flow-ends' && this.settings().sendsAlways) {
-                this.later(() => void this.sendFlow(flowId), SEND_AFTER_MS)
-            }
         })
+        this.startSending()
         inject(DestroyRef).onDestroy(() => {
             stop()
+            this.stopSending()
             this.timers.forEach(clearTimeout)
         })
     }
@@ -121,6 +120,7 @@ export class FlowPanel {
         }
         this.settings.set({ collector, sendsAlways })
         saveSettings(this.settings())
+        this.startSending()
         this.isOpen.set(false)
         await this.send()
     }
@@ -132,6 +132,16 @@ export class FlowPanel {
         } else if (flow) {
             await this.sendFlow(flow.id)
         }
+    }
+
+    private startSending(): void {
+        this.stopSending()
+        const { collector, sendsAlways } = this.settings()
+        this.stopSending = !collector || !sendsAlways ? () => { } : sendAutomatically({
+            send: flowId => sendLogs(collector, flowId),
+            onProblem: error => this.say(error ? `FlowStory at ${collector} does not answer. It is tried again.`
+                : `FlowStory at ${collector} answers again.`)
+        })
     }
 
     private async sendFlow(flowId: string): Promise<void> {

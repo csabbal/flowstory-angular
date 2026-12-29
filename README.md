@@ -8,10 +8,10 @@ For Angular 21. Works without zone.js.
 
 ## Installation
 
-The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.2.1.tgz`; in the application:
+The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.3.0.tgz`; in the application:
 
 ```
-npm install ../flowStory/packages/angular/flowstory-angular-0.2.1.tgz
+npm install ../flowStory/packages/angular/flowstory-angular-0.3.0.tgz
 ```
 
 ## Setup
@@ -93,7 +93,8 @@ information, so there only components with a decorator are known.
 ## Sending a flow
 
 The button in the corner sends the last flow. The first time it asks for the address of the collector, and the browser remembers
-it; the application never contains it. "Send every flow when it ends" sends them without a click.
+it; the application never contains it. "Send everything automatically" sends every flow by itself, also while it is still open.
+When the collector is not running, the flows wait for it.
 
 The same from code, or from the console through `window.flowstory`:
 
