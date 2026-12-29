@@ -28,7 +28,11 @@ export interface FlowEntry {
     assumed?: true
     /** On the start of a flow that was opened from another one, such as a dialog */
     openedBy?: string
+    /** On the start of a flow: everything the user did in this tab without a long pause */
+    visitId?: string
     component?: string
+    /** The component without a decorator in which the user did something, inside the one of "component" */
+    part?: string
     componentType?: ComponentType
     layer?: FlowLayer
     method?: string
@@ -51,6 +55,8 @@ export type NewFlowEntry = Omit<FlowEntry, 'v' | 'app' | 'ts' | 'seq' | 'layer'>
 /** One row of the list of flows */
 export interface FlowSummary {
     flowId: string
+    /** Flows with the same one belong to one visit */
+    visitId?: string
     name: string
     app: string
     startedAt: number

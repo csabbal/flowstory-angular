@@ -15,6 +15,7 @@ import { sendLogs } from '../core/sendLogs'
 import type { FlowStoryOptions } from '../core/types'
 import { connectAngularValues } from './carriers'
 import { FlowEventPlugin, PANEL } from './events'
+import { followNavigation } from './navigation'
 import { FlowPanel } from './panel'
 import { causeOfRunning, followSignals } from './signals'
 
@@ -37,6 +38,7 @@ function start(): void {
     const view = inject(DOCUMENT).defaultView as (Window & { flowstory?: object }) | null
     usePageName(() => `page ${withoutQuery(location.path())}`)
     const stops = [followSignals(), flushWhenHidden()]
+    safely(followNavigation)
     if (view) view.flowstory = { sendLogs, listFlows, getFlowEntries }
     inject(DestroyRef).onDestroy(() => {
         page.end()

@@ -19,6 +19,9 @@ export function pathOf(entries, entry) {
     return (caller ? `${pathOf(entries, caller)} > ` : entry.callerId ? 'LOST > ' : '') + nameOf(entry)
 }
 
+/** The same across the flows of a visit: a click on a link is in the flow before */
+export const visitPathsOf = flows => pathsOf({ entries: flows.flatMap(({ entries }) => entries) })
+
 /** The path of every call, with "?" when it is only assumed */
 export const pathsOf = ({ entries }) => entries
     .filter(({ event }) => ['starts', 'opened', 'closed', 'changed', 'user'].includes(event))

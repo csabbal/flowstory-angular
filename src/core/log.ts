@@ -82,12 +82,12 @@ function writeToConsole(entry: FlowEntry): void {
 const withoutUndefined = <T extends object>(value: T) =>
     Object.fromEntries(Object.entries(value).filter(([, property]) => property !== undefined)) as T
 
-function summarize({ flowId, event, message, app, ts, component }: FlowEntry): void {
+function summarize({ flowId, event, message, app, ts, component, visitId }: FlowEntry): void {
     const flow = flows.get(flowId) ?? {
         flowId, name: '', app, startedAt: ts, endedAt: null, lastAt: ts, lastUserAt: null, failed: false
     }
     flow.lastAt = ts
-    if (event === 'flow-starts') flow.name = message ?? ''
+    if (event === 'flow-starts') Object.assign(flow, { name: message ?? '', visitId })
     if (event === 'flow-ends') flow.endedAt = ts
     if (event === 'user') flow.lastUserAt = ts
     if (event === 'failed' && component !== undefined) flow.failed = true
@@ -179,6 +179,7 @@ export function lineOf(entry: FlowEntry): string {
     const time = new Date(ts).toISOString()
     if (event === 'user') {
         return `${time} (${flowId}): [User] [${method}] ${message}${component ? ` in ${component}` : ''}`
+            + (entry.part ? ` (${entry.part})` : '')
     }
     const place = [component, method].filter(Boolean).map(name => `[${name}]`).join(' ')
     const details: Partial<Record<FlowEntry['event'], string | undefined>> = {

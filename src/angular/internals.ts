@@ -141,6 +141,51 @@ export function onSignalChange(listener: (node: ReactiveNode) => void): () => vo
     return () => { setPostSignalSetFn(before) }
 }
 
+/** Positions in Angular's list of everything in a view */
+const HOST = 0, PARENT = 3
+
+/**
+ * Finds the component that has a resource in one of its fields
+ * @returns undefined for a resource of a service
+ */
+export function findInView(resource: any): { owner: object, name: string, host?: Element } | undefined {
+    const view = nodeOf(resource.effectRef) as { view?: any } | undefined
+    if (!Array.isArray(view?.view)) return undefined
+    for (const owner of view.view) {
+        if (typeof owner !== 'object' || owner === null || Array.isArray(owner)) continue
+        const fields = Object.entries(Object.getOwnPropertyDescriptors(owner))
+        const field = fields.find(([, { value }]) => value === resource)
+        if (!field) continue
+        let around = view.view
+        while (Array.isArray(around) && !(around[HOST] instanceof Element)) around = around[PARENT]
+        return { owner, name: field[0], host: around?.[HOST] }
+    }
+    return undefined
+}
+
+/** What Angular offers to its developer tools; only in development builds */
+interface DebugTools {
+    getOwningComponent?: (element: Element) => object | null
+    getHostElement?: (component: object) => Element | null
+}
+
+/**
+ * The components around an element, from the one whose template has it. It also works in a dialog or a list of
+ * options, which are not inside their component on the page.
+ */
+export function componentsOfTemplate(element: Element): object[] {
+    const { getOwningComponent, getHostElement } = (globalThis as { ng?: DebugTools }).ng ?? {}
+    const found: object[] = []
+    if (!getOwningComponent || !getHostElement) return found
+    for (let next: Element | null = element; next;) {
+        const component = getOwningComponent(next)
+        if (!component || found.includes(component)) break
+        found.push(component)
+        next = getHostElement(component)
+    }
+    return found
+}
+
 /** Whether a value is a resource */
 export const isResource = (value: any): boolean => typeof value.reload === 'function' && isSignal(value.value)
 

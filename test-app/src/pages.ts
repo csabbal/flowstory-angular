@@ -3,7 +3,7 @@ import {
     ApplicationRef, ChangeDetectionStrategy, Component, EnvironmentInjector, Injectable, OnInit, createComponent,
     effect, inject, linkedSignal, model, output, resource, signal
 } from '@angular/core'
-import { FormControl, ReactiveFormsModule } from '@angular/forms'
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms'
 import { Router, RouterLink, RouterOutlet } from '@angular/router'
 import { flow, injectLogger, loggedClass, loggedMethod, traced } from '@flowstory/angular'
 import { firstValueFrom } from 'rxjs'
@@ -227,6 +227,52 @@ export class OrdersPage {
 
 const price = traced('prices.calculate', (count: number) => count * 21)
 
+/** Not decorated, with a resource of its own, as an image that needs the login */
+@Component({ selector: 'plain-image', template: `<i>{{ picture.value()?.length }}</i>` })
+export class PlainImage {
+    private readonly http = inject(HttpClient)
+    protected readonly picture = resource({
+        loader: () => firstValueFrom(this.http.get<string[]>(`${API}/api/list/picture`))
+    })
+}
+
+/** Not decorated, wraps a button as a design system does */
+@Component({ selector: 'app-button', template: `<button type="submit" (click)="nothing()"><ng-content /></button>` })
+export class WrappedButton {
+    protected nothing() { }
+}
+
+/** A flow inside another one */
+@Component({
+    selector: 'reply-form', imports: [ReactiveFormsModule, WrappedButton],
+    template: `<form (ngSubmit)="send()" [formGroup]="form"><p (click)="nothing()">Your turn</p>
+        <label>Reply <input formControlName="text"></label><app-button>Reply now</app-button></form>`
+})
+@flow('write a reply', { name: 'ReplyForm' })
+export class ReplyForm implements OnInit {
+    private readonly http = inject(HttpClient)
+    protected readonly form = new FormGroup({ text: new FormControl('', { nonNullable: true }) })
+
+    @loggedMethod() ngOnInit() { }
+
+    @loggedMethod('sends the reply', { endsFlow: true })
+    async send() {
+        await firstValueFrom(this.http.post(`${API}/api/post/1/comment`, this.form.getRawValue()))
+        this.form.reset()
+    }
+
+    protected nothing() { }
+}
+
+@Component({
+    selector: 'article-page', imports: [PlainImage, ReplyForm],
+    template: `<button (click)="like()">Like</button><plain-image /><reply-form />`
+})
+@flow('read an article', { name: 'ArticlePage' })
+export class ArticlePage {
+    @loggedMethod() like() { }
+}
+
 @Component({ selector: 'plain-page', template: `<button (click)="hello()">Hello</button>` })
 export class PlainPage {
     hello() { }
@@ -234,6 +280,10 @@ export class PlainPage {
 
 @Component({
     selector: 'app-root', imports: [RouterOutlet, RouterLink],
-    template: `<nav><a routerLink="/plain">Plain</a> <a routerLink="/filter">Filter</a></nav><router-outlet />`
+    template: `
+        <nav>
+            <a routerLink="/plain">Plain</a> <a routerLink="/filter">Filter</a> <a routerLink="/article">Article</a>
+        </nav>
+        <router-outlet />`
 })
 export class App { }

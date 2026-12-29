@@ -8,10 +8,10 @@ For Angular 21. Works without zone.js.
 
 ## Installation
 
-The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.1.1.tgz`; in the application:
+The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.2.0.tgz`; in the application:
 
 ```
-npm install ../flowStory/packages/angular/flowstory-angular-0.1.1.tgz
+npm install ../flowStory/packages/angular/flowstory-angular-0.2.0.tgz
 ```
 
 ## Setup
@@ -70,12 +70,25 @@ Options of both class decorators: `name`, `description`, `capability`, `layer`, 
 ### When a flow starts and ends
 
 - It starts when the component opens and ends when it closes. Components inside it, and dialogs that it opens, belong to it.
+- **A flow inside another one**, such as a comment field on the page of a post, starts only when the user does something in it.
+  Until then, and after it has ended, everything belongs to the flow around it.
 - `endsFlow: true` also ends it when the method succeeds. What the user does next on the same page is a **new flow** with the same
   name. After an error the flow goes on, so the failed try and the retry are together.
 - An answer that comes after the end still belongs to its old flow.
 - Without a marked component, the page is the flow: `page /orders`.
 
-`assumed: true` on an entry means that its cause is not known, so only the flow is likely. `callerId` is never guessed.
+`assumed: true` on an entry means that its cause is not certain, so the flow is only likely.
+
+A click on a link is the cause of the page that opens, until that page has loaded. The page has a flow of its own, so the
+`callerId` of its first entries can be in the flow before. All flows of one visit have the same `visitId`: everything in a tab
+without a pause of 30 minutes, also across a reload or a login on another page.
+
+### Which component a click belongs to
+
+No decorator is needed for that in development builds: Angular knows in which template an element is. `component` is the closest
+component with a decorator, and `part` the one inside it in which the user clicked, for example `Select` in `OrderForm`. Without
+any decorator around it, `component` is that component itself, such as `Header`. Production builds of Angular do not have this
+information, so there only components with a decorator are known.
 
 ## Sending a flow
 

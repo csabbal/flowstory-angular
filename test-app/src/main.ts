@@ -1,9 +1,11 @@
 import { HttpInterceptorFn, provideHttpClient, withFetch, withInterceptors } from '@angular/common/http'
+import { inject } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { provideRouter } from '@angular/router'
 import { flowStoryInterceptor, provideFlowStory } from '@flowstory/angular'
-import { API } from './api'
-import { App, CommentsPage, OrdersPage, PlainPage, PostFilter, PostForm } from './pages'
+import { firstValueFrom } from 'rxjs'
+import { API, ListsService } from './api'
+import { App, ArticlePage, CommentsPage, OrdersPage, PlainPage, PostFilter, PostForm } from './pages'
 
 const loginInterceptor: HttpInterceptorFn = (request, next) =>
     next(request.url.startsWith(API) ? request.clone({ setHeaders: { Authorization: 'Bearer abc' } }) : request)
@@ -22,7 +24,11 @@ bootstrapApplication(App, {
             { path: 'comments', component: CommentsPage },
             { path: 'filter', component: PostFilter },
             { path: 'orders', component: OrdersPage },
-            { path: 'plain', component: PlainPage }
+            { path: 'plain', component: PlainPage },
+            {
+                path: 'article', component: ArticlePage,
+                resolve: { title: () => firstValueFrom(inject(ListsService).load('resolved')) }
+            }
         ])
     ]
 }).catch(error => console.error(error))

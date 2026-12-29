@@ -1,6 +1,6 @@
 {
   "name": "@flowstory/angular",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Records what happens in an Angular application as flows that continue in the log of the backend.",
   "license": "UNLICENSED",
   "sideEffects": false,
@@ -16,6 +16,7 @@
     "@angular/common": "^21.2.0",
     "@angular/core": "^21.2.0",
     "@angular/platform-browser": "^21.2.0",
+    "@angular/router": "^21.2.0",
     "rxjs": "^7.8.0"
   },
   "dependencies": {

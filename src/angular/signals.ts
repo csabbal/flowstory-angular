@@ -3,17 +3,17 @@ import type { WritableSignal } from '@angular/core'
 import { getActiveConsumer } from '@angular/core/primitives/signals'
 import { startCall } from '../core/calls'
 import type { End } from '../core/calls'
-import { callerOf, runIn } from '../core/context'
+import { callerOf, idOf, runIn } from '../core/context'
 import type { Call } from '../core/context'
 import { isEnabled } from '../core/config'
 import { describeValue } from '../core/describe'
-import { page } from '../core/flows'
+import { likelyScope } from '../core/flows'
 import { write } from '../core/log'
 import { safely } from '../core/safely'
 import type { NewFlowEntry } from '../core/types'
-import { aroundLoads, dependenciesOf, isResource, nodeOf, onSignalChange, valueOfNode } from './internals'
+import { aroundLoads, dependenciesOf, findInView, isResource, nodeOf, onSignalChange, valueOfNode } from './internals'
 import type { ReactiveNode, ResourceLoad } from './internals'
-import { ownerOf, scopeOf } from './places'
+import { componentAround, ownerOf, scopeOf, setScope } from './places'
 
 interface Change {
     call: Call | undefined
@@ -73,10 +73,12 @@ function onChange(node: ReactiveNode): void {
     const before = signal.value
     signal.value = valueOfNode(node)
     const { component, componentType, layer, scope } = ownerOf(owner)
-    const flow = call?.flow ?? (scope ?? page).last()
+    // a change alone is no reason to start a flow
+    const flow = call?.flow ?? scope?.last() ?? likelyScope().latest
+    if (!flow) return
     const hideText = call?.isTyping
     write({
-        event: 'changed', flowId: flow.id, callerId: call?.callId ?? null, component, componentType, layer,
+        event: 'changed', flowId: flow.id, callerId: call ? idOf(call) : null, component, componentType, layer,
         method: signal.name,
         input: signal.isLinked ? undefined : describeValue(before, { hideText }),
         output: describeValue(signal.value, { hideText }),
@@ -90,15 +92,28 @@ function endOf(result: any): End {
     return state?.error !== undefined ? { error: state.error } : { value: state?.value }
 }
 
+/** A component without decorators is not known, but Angular knows where its resource was created */
+function nameByView(resource: object) {
+    const found = findInView(resource)
+    if (!found) return undefined
+    const { owner, name, host } = found
+    const around = componentAround(host ?? null)
+    const scope = around && scopeOf(around)
+    if (scope && !scopeOf(owner)) setScope(owner, scope)
+    const known = { owner: new WeakRef(owner), name }
+    resourceNames.set(resource, known)
+    return known
+}
+
 function recordLoad({ resource, node, params, abortSignal, load }: ResourceLoad): unknown {
     const recording = isEnabled() ? safely(() => {
-        const known = resourceNames.get(resource)
+        const known = resourceNames.get(resource) ?? nameByView(resource)
         const owner = known?.owner.deref()
-        const { component, scope, capability } = owner
-            ? ownerOf(owner) : { component: 'Resource', scope: undefined, capability: undefined }
+        const { component, capability } = owner ? ownerOf(owner) : { component: 'Resource', capability: undefined }
+        const scope = owner && scopeOf(owner)
         const cause = causeOf(node)
         return startCall({
-            component, componentType: 'resource', capability, scope: owner && scopeOf(owner) ? scope : undefined,
+            component, componentType: 'resource', capability, scope,
             method: known?.name ?? 'load', input: params ?? undefined, begins: false
         }, cause)
     }) : undefined

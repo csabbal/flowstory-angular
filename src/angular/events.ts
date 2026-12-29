@@ -1,17 +1,17 @@
 import { DOCUMENT, Injectable, Injector, inject } from '@angular/core'
 import type { ListenerOptions } from '@angular/core'
 import { EVENT_MANAGER_PLUGINS, EventManagerPlugin } from '@angular/platform-browser'
-import { nextEvent, runInEvent } from '../core/context'
+import { nextEvent, runInEvent, setOpening } from '../core/context'
 import type { Call } from '../core/context'
 import { isEnabled } from '../core/config'
 import { maskText } from '../core/describe'
 import { likelyScope } from '../core/flows'
-import type { FlowScope } from '../core/flows'
+import type { Flow } from '../core/flows'
 import { newId } from '../core/ids'
 import { write } from '../core/log'
 import { safely } from '../core/safely'
-import { componentAround } from './instances'
-import { optionsOf, ownerOf, scopeOf } from './places'
+import { componentsOfTemplate } from './internals'
+import { componentAround, nameOf, optionsOf, ownerOf, scopeOf } from './places'
 
 /** Element of the button in the corner, whose events are not part of the application */
 export const PANEL = 'flowstory-panel'
@@ -28,6 +28,11 @@ const LABEL_LENGTH = 60
 const TYPING_PAUSE_MS = 2000
 
 const calls = new WeakMap<Event, Call>()
+/** A submit follows at once from the click on its button */
+const SUBMIT_AFTER_MS = 1000
+const LIBRARY = /^(Mat|Cdk)[A-Z]/
+
+let clicked: { control: Element, call: Call, at: number } | undefined
 let typing: { element: Element, call: Call, at: number } | undefined
 
 /** Angular asks this for every (click)="..." in a template. It adds the user's action, and Angular does the rest. */
@@ -65,7 +70,7 @@ function callOf(event: Event): Call | undefined {
     if (known) return known
     const target = event.composedPath()[0] ?? event.target
     if (!(target instanceof Element) || isInPanel(target)) return undefined
-    const call = typingCall(event, target) ?? newCall(event, target)
+    const call = typingCall(event, target) ?? submittingCall(event) ?? newCall(event, target)
     calls.set(event, call)
     return call
 }
@@ -91,23 +96,53 @@ function typingCall(event: Event, element: Element): Call | undefined {
     return typing.call
 }
 
+/** Clicking a button and sending its form is one action */
+function submittingCall(event: Event): Call | undefined {
+    const button = event.type === 'submit' ? (event as SubmitEvent).submitter : null
+    if (!button || !clicked?.control.contains(button) || clicked.call.flow.ended) return undefined
+    return Date.now() - clicked.at < SUBMIT_AFTER_MS ? clicked.call : undefined
+}
+
+/** The component with a decorator around an element, and the one without in which the element is */
+function placeOf(element: Element) {
+    const around = componentsOfTemplate(element)
+    const known = around.find(scopeOf) ?? componentAround(element)
+    const own = around.find(component => component === known || !LIBRARY.test(nameOf(component)))
+    return { known, owner: known ?? own, part: known && own && own !== known ? nameOf(own) : undefined }
+}
+
 function newCall(event: Event, target: Element): Call {
     const control = target.closest(CONTROLS) ?? target
-    const owner = componentAround(control)
-    const scope: FlowScope = (owner && scopeOf(owner)) ?? likelyScope()
-    const flow = scope.current()
+    const { known, owner, part } = placeOf(control)
+    const scope = (known && scopeOf(known)) ?? likelyScope()
     const isTyping = isField(event) && isTypedInto(target)
-    const { component, componentType, layer } = owner ? ownerOf(owner)
-        : { component: undefined, componentType: undefined, layer: undefined }
+    const about = owner ? ownerOf(owner) : undefined
     const method = event.type.startsWith('key') ? `${event.type} ${(event as KeyboardEvent).key}` : event.type
-    const call: Call = { flow, callId: newId(), event: nextEvent(), component: component ?? 'page', method, isTyping }
-    const showsText = !owner || optionsOf(owner)?.labels !== false
-    write({
-        event: 'user', flowId: flow.id, callId: call.callId, callerId: null, component, componentType, layer, method,
-        message: `${kindOf(control)}${labelOf(control, showsText)}${isTyping ? ' changed' : ''}`,
-        ...!owner && !scope.isPage && { assumed: true as const }
-    })
-    typing = isTyping ? { element: target, call, at: Date.now() } : undefined
+    const showsText = !known || optionsOf(known)?.labels !== false
+    // putting the cursor into a field, or a click beside the fields: only worth an entry when something follows
+    const canBeNothing = event.type === 'click' && (control.localName === 'form' || isTypedInto(control))
+    const ts = Date.now()
+    const callId = newId()
+    let flow: Flow | undefined, isWritten = false
+    const getFlow = () => flow ??= canBeNothing ? scope.current() : scope.begin()
+    const announce = () => {
+        if (isWritten) return
+        isWritten = true
+        write({
+            event: 'user', flowId: getFlow().id, callId, callerId: null, component: about?.component, part,
+            componentType: about?.componentType, layer: about?.layer, method,
+            message: `${kindOf(control)}${labelOf(control, showsText)}${isTyping ? ' changed' : ''}`,
+            ...!known && !scope.isPage && { assumed: true as const }
+        })
+    }
+    const call: Call = {
+        get flow() { return getFlow() },
+        callId, event: nextEvent(), component: about?.component ?? 'page', method, isTyping, announce
+    }
+    if (!canBeNothing) announce()
+    setOpening(undefined)
+    typing = isTyping ? { element: target, call, at: ts } : undefined
+    clicked = event.type === 'click' && !canBeNothing ? { control, call, at: ts } : undefined
     return call
 }
 

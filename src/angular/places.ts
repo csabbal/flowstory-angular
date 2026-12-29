@@ -59,6 +59,9 @@ export function createIn<T>(scope: FlowScope | undefined, create: () => T): T {
 /** Build tools put an underscore before the name of a class that uses itself */
 const classNameOf = (type: any): string => String(type?.name ?? '').replace(/^_/, '') || 'Unknown'
 
+/** The name of the class of an object, without what a decorator says */
+export const nameOf = (instance: object): string => classNameOf(instance.constructor)
+
 /** Name, type and place of an object, for its entries */
 export function ownerOf(instance: any): Owner {
     // the "this" of a static method is the class itself
@@ -72,4 +75,26 @@ export function ownerOf(instance: any): Owner {
         componentDescription: description,
         scope: (typeof instance === 'object' && instance ? scopeOf(instance) : undefined) ?? creatingIn
     }
+}
+
+const components = new WeakMap<Element, object>()
+
+/** Remembers the component of an element */
+export function setHost(element: Element, component: object): void {
+    components.set(element, component)
+}
+
+/** The closest component around an element that the package knows */
+export function componentAround(element: Element | null): object | undefined {
+    for (let next = element; next; next = parentOf(next)) {
+        const component = components.get(next)
+        if (component) return component
+    }
+    return undefined
+}
+
+/** Also goes out of a shadow DOM */
+function parentOf(element: Element): Element | null {
+    const root = element.parentElement ? undefined : element.getRootNode()
+    return element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
 }

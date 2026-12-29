@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { flowsOf, pathsOf } from './read.mjs'
+import { flowsOf, pathsOf, visitPathsOf } from './read.mjs'
 
 const settle = page => page.waitForTimeout(250)
 const named = (flows, name) => flows.filter(flow => flow.name === name)
@@ -23,6 +23,72 @@ async function allRequestsAreInTheBackendLog(flows, servers) {
 }
 
 export const scenarios = [
+    {
+        name: 'a click on a link is the cause of the page that opens', path: '/plain',
+        async test({ page, index, servers }) {
+            await page.getByRole('link', { name: 'Article' }).click()
+            await settle(page)
+            const flows = await flowsOf(page)
+            assert.deepEqual(flows.map(({ name }) => name), ['page /plain', 'read an article'], 'no empty flows')
+            const click = index === 0 ? 'user:App.click' : 'user:undefined.click'
+            const found = visitPathsOf(flows).map(path => path.replace(' ?', ''))
+            const load = 'HttpClient.GET /api/list'
+            const image = flows[1].entries.find(({ method }) => method === 'picture')?.component
+            for (const path of [`${click} > ArticlePage opened`, `${click} > ListsService.load > ${load}/resolved`,
+                // production builds shorten the name of the class
+                `${click} > ${index === 0 ? 'PlainImage' : image}.picture > ${load}/picture`]) {
+                assert.ok(found.includes(path), `missing: ${path}\nfound:\n  ${found.join('\n  ')}`)
+            }
+            const [plain, article] = flows
+            assert.equal(article.entries[0].openedBy, plain.flowId)
+            assert.ok(image, 'the image is in the new flow')
+            assert.match(article.visitId, /^[0-9a-f]{12}$/)
+            assert.equal(article.visitId, plain.visitId)
+            await allRequestsAreInTheBackendLog(flows, servers)
+        }
+    },
+    {
+        name: 'after the page has loaded, the click on the link is no cause any more', path: '/plain',
+        async test({ page, click }) {
+            await page.getByRole('link', { name: 'Article' }).click()
+            await settle(page)
+            await click('Like')
+            await page.evaluate(() => history.back())
+            await settle(page)
+            const paths = visitPathsOf(await flowsOf(page))
+            assert.ok(paths.includes('user:ArticlePage.click > ArticlePage.like'), paths.join('\n'))
+            assert.equal(paths.filter(path => path.includes('ArticlePage opened')).length, 1)
+        }
+    },
+    {
+        name: 'a flow inside another one starts when the user does something in it', path: '/article',
+        async test({ page, click, index }) {
+            await settle(page)
+            assert.deepEqual((await flowsOf(page)).map(({ name }) => name).filter(name => name.startsWith('write')), [])
+            await page.getByText('Your turn').click()
+            await page.getByLabel('Reply', { exact: true }).click()
+            for (const text of ['first', 'second']) {
+                await page.getByLabel('Reply', { exact: true }).fill(text)
+                await click('Reply now')
+                await settle(page)
+            }
+            await click('Like')
+            const flows = await flowsOf(page)
+            const [article] = named(flows, 'read an article'), replies = named(flows, 'write a reply')
+            assert.equal(replies.length, 2)
+            has(article, 'ReplyForm opened', 'ReplyForm.ngOnInit', 'user:ArticlePage.click > ArticlePage.like')
+            for (const reply of replies) {
+                assert.equal(reply.entries[0].openedBy, article.flowId)
+                has(reply, 'user:ReplyForm.click > ReplyForm.send > HttpClient.POST /api/post/1/comment')
+                // no "click form", no click only to put the cursor into a field, no second entry for the submit
+                assert.deepEqual(reply.entries.filter(({ event }) => event === 'user').map(({ message }) => message),
+                    ['field "Reply" changed', 'button "Reply now"'])
+            }
+            lacks(article, 'user:ReplyForm')
+            const button = replies[0].entries.find(({ message }) => message === 'button "Reply now"')
+            assert.equal(button.part, index === 0 ? 'WrappedButton' : undefined)
+        }
+    },
     {
         name: 'a form is one flow, from opening to the successful save', path: '/post',
         async test({ page, click, servers, problems }) {
@@ -158,7 +224,8 @@ export const scenarios = [
             has(orders, 'user:OrdersPage.click > OrdersPage.ask > ConfirmDialog opened',
                 'user:ConfirmDialog.click > ConfirmDialog.confirm', 'user:OrdersPage.click > OrdersPage.price > prices.calculate')
             assert.ok(orders.entries.some(({ message }) => message === 'button "Undecorated"'))
-            has(login, 'LoginDialog opened', 'user:LoginDialog.click > LoginDialog.login')
+            has(orders, 'user:OrdersPage.click > OrdersPage.login > LoginDialog opened')
+            has(login, 'user:LoginDialog.click > LoginDialog.login')
             assert.equal(login.entries[0].openedBy, orders.flowId)
         }
     },
@@ -177,14 +244,15 @@ export const scenarios = [
     },
     {
         name: 'without a marked component the page is the flow', path: '/plain?search=typed',
-        async test({ page, click }) {
+        async test({ page, click, index }) {
             await click('Hello')
             await page.getByRole('link', { name: 'Filter' }).click()
             await settle(page)
             const flows = await flowsOf(page)
             const [flow] = named(flows, 'page /plain')
             assert.ok(flow, flows.map(({ name }) => name).join())
-            assert.ok(flow.entries.some(({ message }) => message === 'button "Hello"'))
+            const hello = flow.entries.find(({ message }) => message === 'button "Hello"')
+            assert.equal(hello.component, index === 0 ? 'PlainPage' : undefined)
             assert.equal(named(flows, 'browse posts').length, 1)
             assert.doesNotMatch(JSON.stringify(flows), /search=/)
         }

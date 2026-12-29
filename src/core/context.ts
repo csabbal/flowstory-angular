@@ -10,11 +10,14 @@ export interface Call {
     readonly method: string
     /** The user is typing, so texts are not recorded */
     readonly isTyping?: boolean
+    /** Writes the entry of the call, when that waits until the call has caused something */
+    readonly announce?: () => void
 }
 
 let current: Call | undefined
 let events = 0
 let runningEvent = 0
+let opening: Call | undefined
 let findCause: () => Call | undefined = () => undefined
 
 /** The number of the next user event */
@@ -45,6 +48,23 @@ export function runInEvent<T>(call: Call, fn: () => T): T {
         runningEvent = before
     }
 }
+
+/** The ID of a call for the entry of something that it caused */
+export function idOf(call: Call): string {
+    call.announce?.()
+    return call.callId
+}
+
+/** Remembers the call that opens a page; undefined when the page has loaded, or the user does something else */
+export function setOpening(call: Call | undefined): void {
+    opening = call
+}
+
+/**
+ * The call that opened the page which is still loading. It is the cause of what has no other one, but not of its
+ * flow: the new page has its own.
+ */
+export const openingCall = (): Call | undefined => opening
 
 /**
  * Lets the framework tell the cause when no call is running, such as the change of a signal

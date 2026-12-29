@@ -1,4 +1,4 @@
-import { Call, callerOf, nextEvent, runIn } from './context'
+import { Call, callerOf, idOf, nextEvent, openingCall, runIn } from './context'
 import { carriedBy, carry, hasPrivateFields, originalOf } from './carry'
 import { getConfig, isEnabled } from './config'
 import { describeError, describeValue } from './describe'
@@ -65,8 +65,10 @@ export function startCall(about: NewCall, caller: Call | undefined): { call: Cal
     const flow = caller?.flow ?? (begins ? place.current() : place.last())
     const isTyping = caller?.isTyping
     const call: Call = { flow, callId: newId(), event: caller?.event ?? nextEvent(), component, method, isTyping }
+    const cause = caller ?? openingCall()
     const entry = {
-        flowId: flow.id, callId: call.callId, callerId: caller?.callId ?? null, component, componentType, layer, method,
+        flowId: flow.id, callId: call.callId, callerId: cause ? idOf(cause) : null,
+        component, componentType, layer, method,
         ...!caller && !scope && { assumed: true as const }, ...data
     }
     const startedAt = performance.now()

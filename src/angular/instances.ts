@@ -1,31 +1,15 @@
 import { DestroyRef, ElementRef, inject } from '@angular/core'
-import { callerOf } from '../core/context'
+import { callerOf, idOf, openingCall } from '../core/context'
 import { isEnabled } from '../core/config'
 import { FlowScope, page } from '../core/flows'
 import { write } from '../core/log'
 import { safely } from '../core/safely'
 import { addProviders, aroundCreation, isComponent } from './internals'
-import { FLOW_SCOPE, createIn, isDescribed, optionsOf, ownerOf, setScope } from './places'
+import { FLOW_SCOPE, createIn, isDescribed, optionsOf, ownerOf, setHost, setScope } from './places'
 import { nameFields } from './signals'
 
-const components = new WeakMap<Element, object>()
 const known = new WeakSet<object>()
 const flowNames = new WeakMap<object, string>()
-
-/** The closest component around an element that the package knows */
-export function componentAround(element: Element | null): object | undefined {
-    for (let next = element; next; next = parentOf(next)) {
-        const component = components.get(next)
-        if (component) return component
-    }
-    return undefined
-}
-
-/** Also goes out of a shadow DOM */
-function parentOf(element: Element): Element | null {
-    const root = element.parentElement ? undefined : element.getRootNode()
-    return element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
-}
 
 /** Remembers for each object of a class where Angular created it. Called by all decorators; only the first counts. */
 export function followInstances(type: object): void {
@@ -60,7 +44,7 @@ function onCreated(instance: object, scope: FlowScope | undefined): void {
 
     const owner = ownerOf(instance)
     if (owner.componentType !== 'component') return
-    components.set(inject(ElementRef).nativeElement, instance)
+    setHost(inject(ElementRef).nativeElement, instance)
     if (!isDescribed(instance)) return
     recordLife(instance, scope ?? page)
 }
@@ -70,10 +54,9 @@ function recordLife(instance: object, scope: FlowScope): void {
     const about = { component, componentType, layer }
     const caller = callerOf()
     // it opens because of its caller, but a component with a flow of its own opens that flow
-    const flow = caller && caller.flow.scope === scope ? caller.flow : scope.last()
-    write({
-        ...about, event: 'opened', flowId: flow.id, callerId: caller?.flow === flow ? caller.callId : null
-    })
+    const flow = caller && [scope, scope.outer].includes(caller.flow.scope) ? caller.flow : scope.last()
+    const cause = caller?.flow === flow ? caller : openingCall()
+    write({ ...about, event: 'opened', flowId: flow.id, callerId: cause ? idOf(cause) : null })
     const isOwnFlow = flowNames.has(instance.constructor)
     inject(DestroyRef).onDestroy(() => {
         // the address of a page has already changed when its component closes, so its flow must not be asked again
@@ -95,8 +78,11 @@ export function startFlowWith(type: object, name: string): boolean {
     addProviders(type, [{
         provide: FLOW_SCOPE,
         useFactory: () => {
-            const outer = inject(FLOW_SCOPE, { skipSelf: true })
-            const openedBy = callerOf()?.flow.id ?? (outer.isPage ? undefined : outer.latest?.id)
+            const around = inject(FLOW_SCOPE, { skipSelf: true })
+            // a dialog is outside of the component that opened it
+            const outer = around.isPage ? callerOf()?.flow.scope : around
+            if (outer && !outer.isPage) return new FlowScope(() => name, { outer })
+            const openedBy = (callerOf() ?? openingCall())?.flow.id
             return new FlowScope(() => name, { openedBy })
         }
     }])
