@@ -60,9 +60,15 @@ export function write(entry: NewFlowEntry): void {
         summarize(full)
         waiting.push(full)
         timer ??= setTimeout(() => void flush(), WRITE_AFTER_MS)
-        if (getConfig().console) console.info(lineOf(full))
+        if (getConfig().console) writeToConsole(full)
         listeners.forEach(listener => listener(full))
     })
+}
+
+/** The values are an object beside the line, so that they can be opened in the developer tools */
+function writeToConsole(entry: FlowEntry): void {
+    const values = withoutUndefined({ input: entry.input, output: entry.output })
+    console.info(lineOf(entry), ...Object.keys(values).length > 0 ? [values] : [])
 }
 
 const withoutUndefined = <T extends object>(value: T) =>

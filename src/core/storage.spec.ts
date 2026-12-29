@@ -74,6 +74,22 @@ describe('storage', () => {
         expect(collectorUrl('https://a.b/path/')).to.equal('https://a.b/path/api/flows')
     })
 
+    it('should also write to the console when that is on, with input and output as an object', () => {
+        const info = vi.spyOn(console, 'info').mockImplementation(() => { })
+        write({ event: 'note', flowId: 'f1', message: 'silent' })
+        expect(info.mock.calls).to.have.length(0)
+        log.stop()
+        log = record({ console: true })
+        write({ event: 'starts', flowId: 'f1', component: 'Form', method: 'save', input: [1] })
+        write({ event: 'finished', flowId: 'f1', component: 'Form', method: 'save', durationMs: 2, output: null })
+        write({ event: 'opened', flowId: 'f1', component: 'Form' })
+        expect(info.mock.calls.map(([line, ...values]) => [String(line).split('): ')[1], ...values])).to.deep.equal([
+            ['[Form] [save] starts', { input: [1] }], ['[Form] [save] finished - 2ms', { output: null }],
+            ['[Form] opened']
+        ])
+        info.mockRestore()
+    })
+
     it('should write readable lines', () => {
         const base = { v: 1, app: 'a', ts: 0, seq: 1, flowId: 'f1', component: 'Form', method: 'save' } as const
         expect(lineOf({ ...base, event: 'starts', description: 'saves it' }))

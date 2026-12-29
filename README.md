@@ -101,7 +101,7 @@ replaces it. The collector must allow the address of the application in its CORS
 | `backends` | only the address of the application itself |
 | `maxLength` of each input and output | `300`, `0` for no limit |
 | `maskKeys` | `[]`, more words that make a key sensitive |
-| `console` | `false`, `true` also writes readable lines |
+| `console` | `false`, `true` also writes readable lines, with input and output |
 | `keepHours` | `24` |
 | `panel`, the button in the corner | `true` |
 | `description`, `version`, `capabilities` | none; the same as in `@flowstory/node` |
