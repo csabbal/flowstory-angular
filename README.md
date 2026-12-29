@@ -6,6 +6,14 @@ together in one diagram.
 
 For Angular 21. Works without zone.js.
 
+## Installation
+
+The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.1.0.tgz`; in the application:
+
+```
+npm install ../flowStory/packages/angular/flowstory-angular-0.1.0.tgz
+```
+
 ## Setup
 
 ```ts
