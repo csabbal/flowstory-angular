@@ -1,0 +1,3 @@
+test-app/dist*
+test-app/.angular
+test-app/node_modules

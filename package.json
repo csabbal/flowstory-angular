@@ -1,0 +1,44 @@
+{
+  "name": "@flowstory/angular",
+  "version": "0.1.0",
+  "description": "Records what happens in an Angular application as flows that continue in the log of the backend.",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "scripts": {
+    "build": "ng-packagr -p ng-package.json -c tsconfig.build.json",
+    "test": "vitest run",
+    "test:browser": "node test-app/run.mjs",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@angular/common": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "@angular/router": "^21.2.0",
+    "rxjs": "^7.8.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.0",
+    "@angular/cli": "^21.2.0",
+    "@angular/common": "^21.2.0",
+    "@angular/compiler": "^21.2.0",
+    "@angular/compiler-cli": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/forms": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "@angular/router": "^21.2.0",
+    "eslint": "^9.39.5",
+    "fake-indexeddb": "^6.2.0",
+    "jsdom": "^28.0.0",
+    "ng-packagr": "^21.2.0",
+    "playwright-core": "^1.66.1",
+    "rxjs": "~7.8.0",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^4.0.8"
+  }
+}
