@@ -243,6 +243,20 @@ export const scenarios = [
         }
     },
     {
+        name: 'a private backend gets the IDs, but nothing of its request is recorded', path: '/orders?private',
+        async test({ page, click, servers }) {
+            await click('Foreign')
+            await settle(page)
+            const flows = await flowsOf(page)
+            const request = named(flows, 'manage orders')[0].entries
+                .find(({ method, event }) => method === 'POST /other' && event === 'starts')
+            const headers = servers.received.foreign.at(-1)
+            assert.equal(headers['flowstory-request-id'], request.requestId)
+            assert.equal(headers['flowstory-caller-id'], request.callId)
+            assert.doesNotMatch(JSON.stringify(flows), /secret-code|secret-answer/)
+        }
+    },
+    {
         name: 'without a marked component the page is the flow', path: '/plain?search=typed',
         async test({ page, click, index }) {
             await click('Hello')

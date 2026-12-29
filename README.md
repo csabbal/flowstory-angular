@@ -8,10 +8,10 @@ For Angular 21. Works without zone.js.
 
 ## Installation
 
-The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.2.0.tgz`; in the application:
+The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.2.1.tgz`; in the application:
 
 ```
-npm install ../flowStory/packages/angular/flowstory-angular-0.2.0.tgz
+npm install ../flowStory/packages/angular/flowstory-angular-0.2.1.tgz
 ```
 
 ## Setup
@@ -29,7 +29,7 @@ export const appConfig: ApplicationConfig = {
 ```
 
 > **CORS first.** The interceptor sends the headers `FlowStory-Request-Id` and `FlowStory-Caller-Id` to the addresses in
-> `backends`. A backend on another address must allow both, otherwise the browser blocks **every request** of the application to
+> `backends` and `privateBackends`. A backend on another address must allow both, otherwise the browser blocks **every request** of the application to
 > it. The `cors` package of Express allows them by default; if you set `allowedHeaders`, add them there.
 
 This alone records clicks, changed fields, `resource()` and `httpResource()` loads, and API requests. The page is the flow then.
@@ -112,6 +112,7 @@ replaces it. The collector must allow the address of the application in its CORS
 | `app` | required |
 | `enabled` | on in development builds, off in production |
 | `backends` | only the address of the application itself |
+| `privateBackends` | `[]`, servers that get the IDs too, but whose query, body and answer are never recorded, such as a login server |
 | `maxLength` of each input and output | `300`, `0` for no limit |
 | `maskKeys` | `[]`, more words that make a key sensitive |
 | `console` | `false`, `true` also writes readable lines, with input and output |

@@ -12,14 +12,19 @@ import { safely } from '../core/safely'
 const REQUEST_ID = 'FlowStory-Request-Id'
 const CALLER_ID = 'FlowStory-Caller-Id'
 
-/** Whether an address may get the IDs: the application itself, and what is in "backends" */
-function isBackend(url: URL, base: string): boolean {
-    if (url.origin === new URL(base).origin) return true
-    return getConfig().backends.some(backend => {
+function isIn(addresses: string[], url: URL, base: string): boolean {
+    return addresses.some(backend => {
         const { origin, pathname } = new URL(backend, base)
         const path = pathname.replace(/\/+$/, '')
         return url.origin === origin && (url.pathname === path || url.pathname.startsWith(`${path}/`))
     })
+}
+
+/** A backend gets the IDs. What is sent to a private one, or to a stranger, can be a login and is not recorded. */
+function kindOf(url: URL, base: string): 'backend' | 'private' | 'foreign' {
+    const { backends, privateBackends } = getConfig()
+    if (isIn(privateBackends, url, base)) return 'private'
+    return url.origin === new URL(base).origin || isIn(backends, url, base) ? 'backend' : 'foreign'
 }
 
 function queryOf(url: URL): Record<string, string> | undefined {
@@ -34,17 +39,17 @@ function bodyOf(body: unknown): unknown {
 
 function startRequest(request: HttpRequest<unknown>, base: string) {
     const url = new URL(request.urlWithParams, base)
-    const known = isBackend(url, base)
+    const kind = kindOf(url, base)
+    const isOpen = kind === 'backend'
     const requestId = newId()
-    // what goes to others can be a login, so only what goes to the own backends is recorded
-    const input = known ? { query: queryOf(url), body: bodyOf(request.body) } : undefined
+    const input = isOpen ? { query: queryOf(url), body: bodyOf(request.body) } : undefined
     const { call, onEnd } = startCall({
         component: 'HttpClient', componentType: 'client', method: `${request.method} ${url.pathname}`,
         input: input?.query || input?.body !== undefined ? input : undefined,
         data: { requestId, target: url.host }, begins: false
     }, callerOf())
     const headers = (request.headers ?? new HttpHeaders()).set(REQUEST_ID, requestId).set(CALLER_ID, call.callId)
-    return { request: known ? request.clone({ headers }) : request, known, onEnd }
+    return { request: kind === 'foreign' ? request : request.clone({ headers }), isOpen, onEnd }
 }
 
 /** Records every request of HttpClient and gives its IDs to the backend. Put it last, after the login. */
@@ -52,10 +57,10 @@ export const flowStoryInterceptor: HttpInterceptorFn = (request, next) => {
     const base = isEnabled() ? inject(DOCUMENT).baseURI : ''
     const started = isEnabled() ? safely(() => startRequest(request, base)) : undefined
     if (!started) return next(request)
-    const { known, onEnd } = started
+    const { isOpen, onEnd } = started
     const onEvent = (event: HttpEvent<unknown>) => {
         if (!(event instanceof HttpResponse)) return
-        onEnd({ value: { status: event.status, ...known && event.body !== null && { body: event.body } } })
+        onEnd({ value: { status: event.status, ...isOpen && event.body !== null && { body: event.body } } })
     }
     return next(started.request).pipe(
         tap({ next: onEvent, error: error => onEnd({ error }) }),

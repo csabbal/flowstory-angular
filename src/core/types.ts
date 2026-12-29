@@ -76,6 +76,8 @@ export interface FlowStoryOptions {
     enabled?: boolean
     /** Addresses that get the IDs, besides the address of the application itself */
     backends?: string[]
+    /** Addresses that get the IDs, but whose query, body and answer are not recorded, such as a login server */
+    privateBackends?: string[]
     /** Of each input and output; 0 means no limit */
     maxLength?: number
     /** More words that make the key of a value sensitive */

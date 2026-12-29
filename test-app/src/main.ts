@@ -4,7 +4,7 @@ import { bootstrapApplication } from '@angular/platform-browser'
 import { provideRouter } from '@angular/router'
 import { flowStoryInterceptor, provideFlowStory } from '@flowstory/angular'
 import { firstValueFrom } from 'rxjs'
-import { API, ListsService } from './api'
+import { API, FOREIGN, ListsService } from './api'
 import { App, ArticlePage, CommentsPage, OrdersPage, PlainPage, PostFilter, PostForm } from './pages'
 
 const loginInterceptor: HttpInterceptorFn = (request, next) =>
@@ -17,7 +17,9 @@ if (settings.has('noDatabase')) {
 
 bootstrapApplication(App, {
     providers: [
-        provideFlowStory({ app: 'test-web', enabled: !settings.has('off'), backends: [API] }),
+        provideFlowStory({ app: 'test-web', enabled: !settings.has('off'), backends: [API],
+            privateBackends: settings.has('private') ? [FOREIGN] : []
+        }),
         provideHttpClient(withFetch(), withInterceptors([loginInterceptor, flowStoryInterceptor])),
         provideRouter([
             { path: 'post', component: PostForm },

@@ -37,9 +37,8 @@ export async function startServers(dists, logDir) {
     })
     api.post('/api/post/:id/comment', async (req, res) => { await wait(5); res.status(201).json(req.body) })
 
-    // does not allow the headers of FlowStory, as a stranger would not
     const foreign = express()
-    foreign.use(allow('content-type'), express.json())
+    foreign.use(allow('content-type, flowstory-request-id, flowstory-caller-id'), express.json())
     foreign.post('/other', (req, res) => { from(req).foreign.push(req.headers); res.json({ token: 'secret-answer' }) })
 
     const collector = express()

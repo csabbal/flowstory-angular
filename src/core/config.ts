@@ -4,6 +4,7 @@ const DEFAULTS: FlowStoryConfig = {
     app: 'app',
     enabled: false,
     backends: [],
+    privateBackends: [],
     maxLength: 300,
     maskKeys: [],
     console: false,
