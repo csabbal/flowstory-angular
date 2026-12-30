@@ -2,7 +2,6 @@ node_modules
 dist
 logs
 *.tgz
-!vendor/*.tgz
 test-app/dist*
 test-app/.angular
 test-app/node_modules

@@ -8,11 +8,20 @@ For Angular 21. Works without zone.js.
 
 ## Installation
 
-The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.3.0.tgz`; in the application:
+```
+npm install https://github.com/csabbal/flowstory-angular/releases/download/v0.3.1/flowstory-angular-0.3.1.tgz
+```
 
+## New version
+
+Raise the version in `package.json` and in the address above, commit and push, then
+
+```bash
+npm run package
+gh release create v<version> flowstory-angular-<version>.tgz
 ```
-npm install ../flowStory/angular/flowstory-angular-0.3.0.tgz
-```
+
+Never replace the file of a release: the lock files of the applications contain its checksum.
 
 ## Setup
 
