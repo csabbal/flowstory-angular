@@ -4,8 +4,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const require = createRequire(import.meta.url)
-const express = require('../../../node_modules/express')
-const node = require('../../node')
+const express = require('express')
+const node = require('@flowstory/node')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const listen = app => new Promise(resolve => {
     const server = app.listen(0, '127.0.0.1', () => resolve({ server, url: `http://localhost:${server.address().port}` }))

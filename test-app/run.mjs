@@ -1,7 +1,6 @@
 // Packs the package, installs it in the test app, and uses the app in a real browser.
 // node test-app/run.mjs [--only <part of a test name>] [--print]
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,8 +15,7 @@ const run = promisify(execFile)
 const here = dirname(fileURLToPath(import.meta.url))
 const packageDir = join(here, '..')
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : ''
-const bin = name => [join(packageDir, 'node_modules/.bin', name), join(packageDir, '../../node_modules/.bin', name)]
-    .find(existsSync)
+const bin = name => join(packageDir, 'node_modules/.bin', name)
 const call = (file, args, cwd) => run(file, args, { cwd, env: { ...process.env, NG_CLI_ANALYTICS: 'false' } })
     .catch(error => { throw new Error(`${args.join(' ')}\n${error.stdout}\n${error.stderr}`) })
 

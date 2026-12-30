@@ -11,7 +11,7 @@ For Angular 21. Works without zone.js.
 The package is not published. In this folder, `npm run package` makes `flowstory-angular-0.3.0.tgz`; in the application:
 
 ```
-npm install ../flowStory/packages/angular/flowstory-angular-0.3.0.tgz
+npm install ../flowStory/angular/flowstory-angular-0.3.0.tgz
 ```
 
 ## Setup
